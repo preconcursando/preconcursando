@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Estudando para Concursos</title>
+  <title>Preconcursando — Simulados em PDF</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
@@ -14,25 +14,444 @@
       --text: #f8fafc;
       --muted: #94a3b8;
       --primary: #3b82f6;
+      --primary-hover: #2563eb;
       --accent: #10b981;
       --danger: #ef4444;
       --warn: #f59e0b;
     }
 
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
     body {
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      padding: 16px;
+      min-height: 100vh;
       line-height: 1.5;
     }
 
-    .container { max-width: 920px; margin: 0 auto; }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 16px;
+    }
 
     header {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px 20px;
+      padding: 16px;
       margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      color: var(--text);
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .badge {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 1.05rem;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    input[type="file"],
+    textarea,
+    input[type="text"],
+    select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+
+    textarea {
+      min-height: 130px;
+      resize: vertical;
+    }
+
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: var(--primary-hover);
+    }
+
+    button.secondary {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    button.accent {
+      background: var(--accent);
+      color: #06281e;
+    }
+
+    button.danger {
+      background: var(--danger);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .status {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      white-space: pre-wrap;
+    }
+
+    .status.ok {
+      border-color: var(--accent);
+    }
+
+    .status.warn {
+      border-color: var(--warn);
+      color: #fde68a;
+    }
+
+    .status.err {
+      border-color: var(--danger);
+      color: #fecaca;
+    }
+
+    .question-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-top: 12px;
+    }
+
+    .option-btn {
+      width: 100%;
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-top: 8px;
+      font-weight: 500;
+    }
+
+    .option-btn:hover {
+      background: var(--surface-2);
+    }
+
+    .option-btn.selected {
+      border-color: var(--primary);
+      background: rgba(59, 130, 246, 0.2);
+    }
+
+    .option-btn.correct {
+      border-color: var(--accent);
+      background: rgba(16, 185, 129, 0.22);
+    }
+
+    .option-btn.wrong {
+      border-color: var(--danger);
+      background: rgba(239, 68, 68, 0.22);
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Preconcursando</h1>
+        <p class="subtitle">Importe provas em PDF, extraia questões e pratique simulados</p>
+      </div>
+      <div class="badge" id="qCounter">0 questões</div>
+    </header>
+
+    <section class="card">
+      <h2>1. Importar prova em PDF ou colar texto</h2>
+      <div class="row">
+        <input type="file" id="pdfInput" accept="application/pdf,.pdf" />
+        <button type="button" id="btnExtrairPdf">Extrair do PDF</button>
+        <button type="button" class="secondary" id="btnExemplo">Carregar exemplo</button>
+        <button type="button" class="danger" id="btnLimpar">Limpar tudo</button>
+      </div>
+
+      <div style="margin-top: 12px;">
+        <label class="muted" for="rawText">Texto extraído ou colado (ex.: 1. Enunciado... a) ... b) ... c) ... d) ... Gabarito: A):</label>
+        <textarea id="rawText" placeholder="Cole aqui o texto da prova ou clique em Extrair do PDF..."></textarea>
+      </div>
+
+      <div class="row" style="margin-top: 10px;">
+        <button type="button" class="accent" id="btnGerarSimulado">Gerar / Atualizar Simulado</button>
+        <button type="button" class="secondary" id="btnIniciarSimulado">Iniciar Simulado</button>
+      </div>
+
+      <div id="statusBox" class="status">Pronto para carregar um PDF ou texto de prova.</div>
+    </section>
+
+    <section class="card hidden" id="simuladoSection">
+      <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+        <h2 style="margin: 0;" id="simuladoTitle">Simulado</h2>
+        <span class="badge" id="simuladoProgress">Questão 1 de 1</span>
+      </div>
+
+      <div id="questaoContainer"></div>
+
+      <div class="row" style="margin-top: 14px; justify-content: space-between;">
+        <div class="row">
+          <button type="button" class="secondary" id="btnAnterior">Anterior</button>
+          <button type="button" class="secondary" id="btnProxima">Próxima</button>
+        </div>
+        <div class="row">
+          <button type="button" class="accent" id="btnFinalizar">Finalizar simulado</button>
+        </div>
+      </div>
+
+      <div id="resultadoBox" class="status hidden" style="margin-top: 14px;"></div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "preconcursando_state_v1";
+
+      const pdfInput = document.getElementById("pdfInput");
+      const btnExtrairPdf = document.getElementById("btnExtrairPdf");
+      const btnExemplo = document.getElementById("btnExemplo");
+      const btnLimpar = document.getElementById("btnLimpar");
+      const rawText = document.getElementById("rawText");
+      const btnGerarSimulado = document.getElementById("btnGerarSimulado");
+      const btnIniciarSimulado = document.getElementById("btnIniciarSimulado");
+      const statusBox = document.getElementById("statusBox");
+      const qCounter = document.getElementById("qCounter");
+
+      const simuladoSection = document.getElementById("simuladoSection");
+      const simuladoTitle = document.getElementById("simuladoTitle");
+      const simuladoProgress = document.getElementById("simuladoProgress");
+      const questaoContainer = document.getElementById("questaoContainer");
+      const btnAnterior = document.getElementById("btnAnterior");
+      const btnProxima = document.getElementById("btnProxima");
+      const btnFinalizar = document.getElementById("btnFinalizar");
+      const resultadoBox = document.getElementById("resultadoBox");
+
+      let state = {
+        texto: "",
+        questoes: [],
+        indiceAtual: 0,
+        respostas: {},
+        finalizado: false
+      };
+
+      function configurarPdfJs() {
+        try {
+          if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+              "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+            return true;
+          }
+        } catch (err) {
+          console.error("Erro ao configurar PDF.js:", err);
+        }
+        return false;
+      }
+
+      const pdfReady = configurarPdfJs();
+
+      function setStatus(msg, tipo) {
+        statusBox.textContent = msg;
+        statusBox.className = "status" + (tipo ? " " + tipo : "");
+      }
+
+      function atualizarContador() {
+        const total = state.questoes.length;
+        qCounter.textContent = total === 1 ? "1 questão" : `${total} questões`; }  function salvarEstado() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { console.warn("Não foi possível salvar no localStorage:", e); } }  function carregarEstado() { try { const salvo = localStorage.getItem(STORAGE_KEY); if (!salvo) return; const parsed = JSON.parse(salvo); if (parsed && typeof parsed === "object") { state = { texto: typeof parsed.texto === "string" ? parsed.texto : "", questoes: Array.isArray(parsed.questoes) ? parsed.questoes : [], indiceAtual: Number.isInteger(parsed.indiceAtual) ? parsed.indiceAtual : 0, respostas: parsed.respostas && typeof parsed.respostas === "object" ? parsed.respostas : {}, finalizado: Boolean(parsed.finalizado) }; rawText.value = state.texto; atualizarContador(); if (state.questoes.length > 0) { setStatus(`Carregadas ${state.questoes.length} questões salvas anteriormente.`, "ok");
+            }
+          }
+        } catch (e) {
+          console.error("Erro ao restaurar estado:", e);
+        }
+      }
+
+      async function extrairTextoPdf(file) {
+        if (!pdfReady && !configurarPdfJs()) {
+          throw new Error("Biblioteca PDF.js não carregou. Verifique a conexão com a internet.");
+        }
+        const buffer = await file.arrayBuffer();
+        const loadingTask = window.pdfjsLib.getDocument({ data: buffer });
+        const pdf = await loadingTask.promise;
+        let completo = "";
+
+        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+          const page = await pdf.getPage(pageNum);
+          const content = await page.getTextContent();
+          const linhas = content.items
+            .map((item) => (item && typeof item.str === "string" ? item.str : ""))
+            .join(" ")
+            .replace(/\s+/g, " ")
+            .trim();
+
+          if (linhas) {
+            completo += `\n--- Página ${pageNum} ---\n${linhas}\n`;
+          }
+        }
+        return completo.trim();
+      }
+
+      function parsearQuestoes(texto) {
+        const limpo = (texto || "").replace(/\r\n/g, "\n").trim();
+        if (!limpo) return [];
+
+        // Separa blocos começando por "1.", "01.", "Questão 1" etc.
+        const regexInicio = /(?:^|\n)\s*(?:quest[ãa]o\s*)?(\d{1,3})[\.)\-:]\s+/gi;
+        const matches = [...limpo.matchAll(regexInicio)];
+
+        if (matches.length === 0) {
+          return [
+            {
+              numero: 1,
+              enunciado: limpo,
+              alternativas: [
+                { letra: "A", texto: "Alternativa A" },
+                { letra: "B", texto: "Alternativa B" },
+                { letra: "C", texto: "Alternativa C" },
+                { letra: "D", texto: "Alternativa D" }
+              ],
+              gabarito: "A"
+            }
+          ];
+        }
+
+        const questoes = [];
+        for (let i = 0; i < matches.length; i++) {
+          const start = matches[i].index;
+          const end = i + 1 < matches.length ? matches[i + 1].index : limpo.length;
+          const bloco = limpo.slice(start, end).trim();
+
+          const numMatch = bloco.match(/^(?:quest[ãa]o\s*)?(\d{1,3})[\.)\-:]\s*/i);
+          const numero = numMatch ? parseInt(numMatch[1], 10) : i + 1;
+          let corpo = numMatch ? bloco.slice(numMatch[0].length).trim() : bloco;
+
+          let gabarito = "";
+          const gabMatch = corpo.match(/(?:gabarito|resposta)\s*[:\-]?\s*\(?([A-Ea-e])\)?\s*$/i);
+          if (gabMatch) {
+            gabarito = gabMatch[1].toUpperCase();
+            corpo = corpo.slice(0, gabMatch.index).trim();
+          }
+
+          // Tenta extrair alternativas a) b) c) d) e)
+          const altRegex = /(?:^|\s|\n)\(?([A-Ea-e])[\)\.]\s+/g;
+          const altMatches = [...corpo.matchAll(altRegex)];
+
+          let enunciado = corpo;
+          const alternativas = [];
+
+          if (altMatches.length >= 2) {
+            enunciado = corpo.slice(0, altMatches[0].index).trim();
+            for (let j = 0; j < altMatches.length; j++) {
+              const aStart = altMatches[j].index;
+              const aEnd = j + 1 < altMatches.length ? altMatches[j + 1].index : corpo.length;
+              const letra = altMatches[j][1].toUpperCase();
+              const textoAlt = corpo
+                .slice(aStart, aEnd)
+                .replace(/^(?:\s|\n)*\(?([A-Ea-e])[\)\.]\s+/i, "")
+                .trim();
+              alternativas.push({ letra, texto: textoAlt });
+            }
+          } else {
+            alternativas.push(
+              { letra: "A", texto: "Opção A" },
+              { letra: "B", texto: "Opção B" },
+              { letra: "C", texto: "Opção C" },
+              { letra: "D", texto: "Opção D" }
+            );
+          }
+
+          if (!gabarito && alternativas.length > 0) {
+            gabarito = alternativas[0].letra;
+          }
+
+          questoes.push({
+            numero,
+            enunciado: enunciado || `Questão ${numero}`, alternativas, gabarito }); }  return questoes; }  function renderQuestao() { if (!state.questoes.length) { simuladoSection.classList.add("hidden"); return; }  simuladoSection.classList.remove("hidden"); if (state.indiceAtual < 0) state.indiceAtual = 0; if (state.indiceAtual >= state.questoes.length) { state.indiceAtual = state.questoes.length - 1; }  const q = state.questoes[state.indiceAtual]; const escolhida = state.respostas[state.indiceAtual] \vert{}\vert{} "";  simuladoTitle.textContent = `Simulado — Questão ${q.numero}`;
+        simuladoProgress.textContent = `Questão ${state.indiceAtual + 1} de${state.questoes.length}`;
+
+        let html = `
+          <div class="question-box">
+            <div style="font-weight: 600; margin-bottom: 8px;">${escapeHtml(q.enunciado)}</div>
+        `;
+
+        q.alternativas.forEach((alt) => {
+          let cls = "option-btn";
+          if (state.finalizado) {
+            if (alt.letra === q.gabarito) cls += " correct";
+            else if (alt.letra === escolhida && escolhida !== q.gabarito) cls += " wrong";
+          } else if (alt.letra === escolhida) {
+            cls += " selected";
+          }
+
+          html += `
+            <button type="button" class="${cls}" data-letra="${alt.letra}">
+              <strong>${alt
