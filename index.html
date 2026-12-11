@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Preconcursando — Simulados em PDF</title>
+  <title>Preconcursando — Simulados e OCR em PDF</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -94,10 +95,13 @@
       align-items: center;
     }
 
+    .col-grow {
+      flex: 1 1 220px;
+    }
+
     input[type="file"],
-    textarea,
-    input[type="text"],
-    select {
+    input[type="number"],
+    textarea {
       width: 100%;
       background: var(--bg);
       color: var(--text);
@@ -107,8 +111,12 @@
       font-size: 0.95rem;
     }
 
+    input[type="number"] {
+      width: 95px;
+    }
+
     textarea {
-      min-height: 130px;
+      min-height: 140px;
       resize: vertical;
     }
 
@@ -130,6 +138,11 @@
     button.secondary {
       background: var(--surface-2);
       border: 1px solid var(--border);
+    }
+
+    button.warn-btn {
+      background: var(--warn);
+      color: #1e1b04;
     }
 
     button.accent {
@@ -225,7 +238,7 @@
     <header>
       <div>
         <h1>Preconcursando</h1>
-        <p class="subtitle">Importe provas em PDF, extraia questões e pratique simulados</p>
+        <p class="subtitle">Importe provas em PDF, aplique OCR em páginas digitalizadas e pratique simulados</p>
       </div>
       <div class="badge" id="qCounter">0 questões</div>
     </header>
@@ -233,15 +246,23 @@
     <section class="card">
       <h2>1. Importar prova em PDF ou colar texto</h2>
       <div class="row">
-        <input type="file" id="pdfInput" accept="application/pdf,.pdf" />
+        <div class="col-grow">
+          <input type="file" id="pdfInput" accept="application/pdf,.pdf" />
+        </div>
+        <label class="muted" for="maxPagesOcr">Máx. páginas OCR:</label>
+        <input type="number" id="maxPagesOcr" min="1" max="50" value="5" />
+      </div>
+
+      <div class="row" style="margin-top: 10px;">
         <button type="button" id="btnExtrairPdf">Extrair do PDF</button>
+        <button type="button" class="warn-btn" id="btnForcarOcr">Forçar OCR</button>
         <button type="button" class="secondary" id="btnExemplo">Carregar exemplo</button>
         <button type="button" class="danger" id="btnLimpar">Limpar tudo</button>
       </div>
 
       <div style="margin-top: 12px;">
-        <label class="muted" for="rawText">Texto extraído ou colado (ex.: 1. Enunciado... a) ... b) ... c) ... d) ... Gabarito: A):</label>
-        <textarea id="rawText" placeholder="Cole aqui o texto da prova ou clique em Extrair do PDF..."></textarea>
+        <label class="muted" for="rawText">Texto extraído, via OCR ou colado (ex.: 1. Enunciado... a) ... b) ... c) ... d) ... Gabarito: A):</label>
+        <textarea id="rawText" placeholder="Escolha o PDF e toque em Extrair do PDF ou Forçar OCR..."></textarea>
       </div>
 
       <div class="row" style="margin-top: 10px;">
@@ -249,7 +270,7 @@
         <button type="button" class="secondary" id="btnIniciarSimulado">Iniciar Simulado</button>
       </div>
 
-      <div id="statusBox" class="status">Pronto para carregar um PDF ou texto de prova.</div>
+      <div id="statusBox" class="status">Pronto para importar PDF (com opção de Forçar OCR) ou colar texto.</div>
     </section>
 
     <section class="card hidden" id="simuladoSection">
@@ -276,10 +297,12 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = "preconcursando_state_v1";
+      const STORAGE_KEY = "preconcursando_state_v2";
 
       const pdfInput = document.getElementById("pdfInput");
+      const maxPagesOcr = document.getElementById("maxPagesOcr");
       const btnExtrairPdf = document.getElementById("btnExtrairPdf");
+      const btnForcarOcr = document.getElementById("btnForcarOcr");
       const btnExemplo = document.getElementById("btnExemplo");
       const btnLimpar = document.getElementById("btnLimpar");
       const rawText = document.getElementById("rawText");
@@ -325,9 +348,45 @@
         statusBox.className = "status" + (tipo ? " " + tipo : "");
       }
 
+      function setBotoesBloqueados(bloqueado) {
+        btnExtrairPdf.disabled = bloqueado;
+        btnForcarOcr.disabled = bloqueado;
+        btnGerarSimulado.disabled = bloqueado;
+        btnIniciarSimulado.disabled = bloqueado;
+        btnExemplo.disabled = bloqueado;
+        btnLimpar.disabled = bloqueado;
+      }
+
       function atualizarContador() {
         const total = state.questoes.length;
-        qCounter.textContent = total === 1 ? "1 questão" : `${total} questões`; }  function salvarEstado() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { console.warn("Não foi possível salvar no localStorage:", e); } }  function carregarEstado() { try { const salvo = localStorage.getItem(STORAGE_KEY); if (!salvo) return; const parsed = JSON.parse(salvo); if (parsed && typeof parsed === "object") { state = { texto: typeof parsed.texto === "string" ? parsed.texto : "", questoes: Array.isArray(parsed.questoes) ? parsed.questoes : [], indiceAtual: Number.isInteger(parsed.indiceAtual) ? parsed.indiceAtual : 0, respostas: parsed.respostas && typeof parsed.respostas === "object" ? parsed.respostas : {}, finalizado: Boolean(parsed.finalizado) }; rawText.value = state.texto; atualizarContador(); if (state.questoes.length > 0) { setStatus(`Carregadas ${state.questoes.length} questões salvas anteriormente.`, "ok");
+        qCounter.textContent = total === 1 ? "1 questão" : `${total} questões`;
+      }
+
+      function salvarEstado() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          console.warn("Falha ao guardar no localStorage:", e);
+        }
+      }
+
+      function carregarEstado() {
+        try {
+          const salvo = localStorage.getItem(STORAGE_KEY);
+          if (!salvo) return;
+          const parsed = JSON.parse(salvo);
+          if (parsed && typeof parsed === "object") {
+            state = {
+              texto: typeof parsed.texto === "string" ? parsed.texto : "",
+              questoes: Array.isArray(parsed.questoes) ? parsed.questoes : [],
+              indiceAtual: Number.isInteger(parsed.indiceAtual) ? parsed.indiceAtual : 0,
+              respostas: parsed.respostas && typeof parsed.respostas === "object" ? parsed.respostas : {},
+              finalizado: Boolean(parsed.finalizado)
+            };
+            rawText.value = state.texto;
+            atualizarContador();
+            if (state.questoes.length > 0) {
+              setStatus(`Carregadas ${state.questoes.length} questão(ões) guardadas.`, "ok");
             }
           }
         } catch (e) {
@@ -335,13 +394,17 @@
         }
       }
 
-      async function extrairTextoPdf(file) {
+      async function carregarDocumentoPdf(file) {
         if (!pdfReady && !configurarPdfJs()) {
-          throw new Error("Biblioteca PDF.js não carregou. Verifique a conexão com a internet.");
+          throw new Error("PDF.js não disponível. Verifique a ligação à internet.");
         }
         const buffer = await file.arrayBuffer();
         const loadingTask = window.pdfjsLib.getDocument({ data: buffer });
-        const pdf = await loadingTask.promise;
+        return await loadingTask.promise;
+      }
+
+      async function extrairTextoNativoPdf(file) {
+        const pdf = await carregarDocumentoPdf(file);
         let completo = "";
 
         for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
@@ -360,11 +423,70 @@
         return completo.trim();
       }
 
+      async function extrairTextoComOcr(file, limitePaginas) {
+        if (!window.Tesseract || typeof window.Tesseract.createWorker !== "function") {
+          throw new Error("Tesseract.js não carregou. Verifique a ligação à internet.");
+        }
+
+        const pdf = await carregarDocumentoPdf(file);
+        const totalPags = Math.min(pdf.numPages, Math.max(1, limitePaginas || 5));
+
+        setStatus(`A iniciar motor OCR (português) para até ${totalPags} página(s)...`, "");
+        const worker = await window.Tesseract.createWorker("por");
+
+        let resultadoTotal = "";
+        try {
+          for (let pageNum = 1; pageNum <= totalPags; pageNum++) {
+            setStatus(`A processar OCR na página ${pageNum} de ${totalPags}...`, "");
+            const page = await pdf.getPage(pageNum);
+            const viewport = page.getViewport({ scale: 1.6 });
+
+            const canvas = document.createElement("canvas");
+            const ctx = canvas.getContext("2d");
+            canvas.width = Math.floor(viewport.width);
+            canvas.height = Math.floor(viewport.height);
+
+            await page.render({ canvasContext: ctx, viewport }).promise;
+
+            const ocrRes = await worker.recognize(canvas);
+            const textoPag = (ocrRes && ocrRes.data && ocrRes.data.text ? ocrRes.data.text : "").trim();
+
+            if (textoPag) {
+              resultadoTotal += `\n--- Página ${pageNum} (OCR) ---\n${textoPag}\n`;
+            }
+
+            // Liberta memória do canvas
+            canvas.width = 0;
+            canvas.height = 0;
+          }
+        } finally {
+          await worker.terminate();
+        }
+
+        return resultadoTotal.trim();
+      }
+
+      function aplicarTextoExtraido(textoExtraido, origemLabel) {
+        state.texto = textoExtraido;
+        rawText.value = textoExtraido;
+        state.questoes = parsearQuestoes(textoExtraido);
+        state.indiceAtual = 0;
+        state.respostas = {};
+        state.finalizado = false;
+        resultadoBox.classList.add("hidden");
+
+        atualizarContador();
+        salvarEstado();
+        setStatus(
+          `${origemLabel} concluída! ${state.questoes.length} questão(ões) identificada(s).`,
+          "ok"
+        );
+      }
+
       function parsearQuestoes(texto) {
         const limpo = (texto || "").replace(/\r\n/g, "\n").trim();
         if (!limpo) return [];
 
-        // Separa blocos começando por "1.", "01.", "Questão 1" etc.
         const regexInicio = /(?:^|\n)\s*(?:quest[ãa]o\s*)?(\d{1,3})[\.)\-:]\s+/gi;
         const matches = [...limpo.matchAll(regexInicio)];
 
@@ -401,7 +523,6 @@
             corpo = corpo.slice(0, gabMatch.index).trim();
           }
 
-          // Tenta extrair alternativas a) b) c) d) e)
           const altRegex = /(?:^|\s|\n)\(?([A-Ea-e])[\)\.]\s+/g;
           const altMatches = [...corpo.matchAll(altRegex)];
 
@@ -435,8 +556,32 @@
 
           questoes.push({
             numero,
-            enunciado: enunciado || `Questão ${numero}`, alternativas, gabarito }); }  return questoes; }  function renderQuestao() { if (!state.questoes.length) { simuladoSection.classList.add("hidden"); return; }  simuladoSection.classList.remove("hidden"); if (state.indiceAtual < 0) state.indiceAtual = 0; if (state.indiceAtual >= state.questoes.length) { state.indiceAtual = state.questoes.length - 1; }  const q = state.questoes[state.indiceAtual]; const escolhida = state.respostas[state.indiceAtual] \vert{}\vert{} "";  simuladoTitle.textContent = `Simulado — Questão ${q.numero}`;
-        simuladoProgress.textContent = `Questão ${state.indiceAtual + 1} de${state.questoes.length}`;
+            enunciado: enunciado || `Questão ${numero}`,
+            alternativas,
+            gabarito
+          });
+        }
+
+        return questoes;
+      }
+
+      function renderQuestao() {
+        if (!state.questoes.length) {
+          simuladoSection.classList.add("hidden");
+          return;
+        }
+
+        simuladoSection.classList.remove("hidden");
+        if (state.indiceAtual < 0) state.indiceAtual = 0;
+        if (state.indiceAtual >= state.questoes.length) {
+          state.indiceAtual = state.questoes.length - 1;
+        }
+
+        const q = state.questoes[state.indiceAtual];
+        const escolhida = state.respostas[state.indiceAtual] || "";
+
+        simuladoTitle.textContent = `Simulado — Questão ${q.numero}`;
+        simuladoProgress.textContent = `Questão ${state.indiceAtual + 1} de ${state.questoes.length}`;
 
         let html = `
           <div class="question-box">
@@ -454,4 +599,192 @@
 
           html += `
             <button type="button" class="${cls}" data-letra="${alt.letra}">
-              <strong>${alt
+              <strong>${alt.letra})</strong> ${escapeHtml(alt.texto)}
+            </button>
+          `;
+        });
+
+        html += `</div>`;
+        questaoContainer.innerHTML = html;
+
+        questaoContainer.querySelectorAll(".option-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            if (state.finalizado) return;
+            state.respostas[state.indiceAtual] = btn.getAttribute("data-letra");
+            salvarEstado();
+            renderQuestao();
+          });
+        });
+
+        btnAnterior.disabled = state.indiceAtual === 0;
+        btnProxima.disabled = state.indiceAtual === state.questoes.length - 1;
+      }
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      btnExtrairPdf.addEventListener("click", async () => {
+        try {
+          const file = pdfInput.files && pdfInput.files[0];
+          if (!file) {
+            setStatus("Selecione um arquivo PDF primeiro.", "warn");
+            return;
+          }
+          setBotoesBloqueados(true);
+          setStatus("A extrair texto nativo do PDF...", "");
+
+          const extraido = await extrairTextoNativoPdf(file);
+          if (!extraido) {
+            setStatus(
+              "PDF sem texto selecionável (provavelmente escaneado). Toque em 'Forçar OCR' para ler as páginas.",
+              "warn"
+            );
+            return;
+          }
+
+          aplicarTextoExtraido(extraido, "Extração de texto");
+        } catch (err) {
+          console.error(err);
+          setStatus("Erro ao ler o PDF: " + (err && err.message ? err.message : String(err)), "err");
+        } finally {
+          setBotoesBloqueados(false);
+        }
+      });
+
+      btnForcarOcr.addEventListener("click", async () => {
+        try {
+          const file = pdfInput.files && pdfInput.files[0];
+          if (!file) {
+            setStatus("Selecione um arquivo PDF primeiro para forçar OCR.", "warn");
+            return;
+          }
+          const limite = parseInt(maxPagesOcr.value, 10) || 5;
+          setBotoesBloqueados(true);
+
+          const textoOcr = await extrairTextoComOcr(file, limite);
+          if (!textoOcr) {
+            setStatus("O OCR não reconheceu texto legível nas páginas processadas.", "warn");
+            return;
+          }
+
+          aplicarTextoExtraido(textoOcr, "Forçar OCR");
+        } catch (err) {
+          console.error(err);
+          setStatus("Erro no OCR: " + (err && err.message ? err.message : String(err)), "err");
+        } finally {
+          setBotoesBloqueados(false);
+        }
+      });
+
+      btnGerarSimulado.addEventListener("click", () => {
+        try {
+          const textoAtual = rawText.value.trim();
+          if (!textoAtual) {
+            setStatus("Cole algum texto de prova ou extraia/faça OCR de um PDF primeiro.", "warn");
+            return;
+          }
+          aplicarTextoExtraido(textoAtual, "Geração de simulado");
+          renderQuestao();
+        } catch (err) {
+          setStatus("Erro ao gerar simulado: " + err.message, "err");
+        }
+      });
+
+      btnIniciarSimulado.addEventListener("click", () => {
+        if (!state.questoes.length) {
+          const textoAtual = rawText.value.trim();
+          if (textoAtual) {
+            aplicarTextoExtraido(textoAtual, "Simulado");
+          }
+        }
+        if (!state.questoes.length) {
+          setStatus("Nenhuma questão disponível. Importe um PDF, use Forçar OCR ou carregue o exemplo.", "warn");
+          return;
+        }
+        state.finalizado = false;
+        state.indiceAtual = 0;
+        resultadoBox.classList.add("hidden");
+        salvarEstado();
+        renderQuestao();
+        simuladoSection.scrollIntoView({ behavior: "smooth" });
+      });
+
+      btnAnterior.addEventListener("click", () => {
+        if (state.indiceAtual > 0) {
+          state.indiceAtual--;
+          salvarEstado();
+          renderQuestao();
+        }
+      });
+
+      btnProxima.addEventListener("click", () => {
+        if (state.indiceAtual < state.questoes.length - 1) {
+          state.indiceAtual++;
+          salvarEstado();
+          renderQuestao();
+        }
+      });
+
+      btnFinalizar.addEventListener("click", () => {
+        if (!state.questoes.length) return;
+        let acertos = 0;
+        state.questoes.forEach((q, idx) => {
+          if ((state.respostas[idx] || "") === q.gabarito) {
+            acertos++;
+          }
+        });
+        state.finalizado = true;
+        salvarEstado();
+        renderQuestao();
+
+        const total = state.questoes.length;
+        const pct = Math.round((acertos / total) * 100);
+        resultadoBox.classList.remove("hidden");
+        resultadoBox.className = "status ok";
+        resultadoBox.textContent = `Resultado final: ${acertos} de ${total} acertos (${pct}%). As respostas corretas estão destacadas a verde.`;
+      });
+
+      btnExemplo.addEventListener("click", () => {
+        const exemplo = [
+          "1. Sobre a concordância verbal no português, assinale a alternativa correta:",
+          "a) Haviam muitas pessoas na sala de espera.",
+          "b) Fazem dois anos que estudei esse edital.",
+          "c) Devem existir outras opções para a prova.",
+          "d) Houveram dúvidas sobre o gabarito preliminar.",
+          "Gabarito: C",
+          "",
+          "2. Qual é o resultado da expressão 15 + (3 x 4) - 5?",
+          "a) 22",
+          "b) 27",
+          "c) 17",
+          "d) 32",
+          "Gabarito: A"
+        ].join("\n");
+
+        aplicarTextoExtraido(exemplo, "Exemplo");
+        renderQuestao();
+      });
+
+      btnLimpar.addEventListener("click", () => {
+        state = { texto: "", questoes: [], indiceAtual: 0, respostas: {}, finalizado: false };
+        rawText.value = "";
+        pdfInput.value = "";
+        resultadoBox.classList.add("hidden");
+        simuladoSection.classList.add("hidden");
+        atualizarContador();
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (e) {}
+        setStatus("Dados limpos.", "");
+      });
+
+      carregarEstado();
+    })();
+  </script>
+</body>
+</html>
