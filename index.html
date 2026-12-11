@@ -101,8 +101,8 @@
 
     input[type="file"],
     input[type="number"],
+    select,
     textarea {
-      width: 100%;
       background: var(--bg);
       color: var(--text);
       border: 1px solid var(--border);
@@ -111,12 +111,22 @@
       font-size: 0.95rem;
     }
 
+    input[type="file"],
+    textarea {
+      width: 100%;
+    }
+
     input[type="number"] {
       width: 95px;
     }
 
+    select {
+      padding: 6px 10px;
+      font-size: 0.88rem;
+    }
+
     textarea {
-      min-height: 140px;
+      min-height: 150px;
       resize: vertical;
     }
 
@@ -192,6 +202,17 @@
       margin-top: 12px;
     }
 
+    .question-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--surface-2);
+    }
+
     .option-btn {
       width: 100%;
       text-align: left;
@@ -210,17 +231,17 @@
 
     .option-btn.selected {
       border-color: var(--primary);
-      background: rgba(59, 130, 246, 0.2);
+      background: rgba(59, 130, 246, 0.22);
     }
 
     .option-btn.correct {
       border-color: var(--accent);
-      background: rgba(16, 185, 129, 0.22);
+      background: rgba(16, 185, 129, 0.24);
     }
 
     .option-btn.wrong {
       border-color: var(--danger);
-      background: rgba(239, 68, 68, 0.22);
+      background: rgba(239, 68, 68, 0.24);
     }
 
     .muted {
@@ -238,7 +259,7 @@
     <header>
       <div>
         <h1>Preconcursando</h1>
-        <p class="subtitle">Importe provas em PDF, aplique OCR em páginas digitalizadas e pratique simulados</p>
+        <p class="subtitle">Importe provas em PDF, aplique OCR e pratique simulados</p>
       </div>
       <div class="badge" id="qCounter">0 questões</div>
     </header>
@@ -250,7 +271,7 @@
           <input type="file" id="pdfInput" accept="application/pdf,.pdf" />
         </div>
         <label class="muted" for="maxPagesOcr">Máx. páginas OCR:</label>
-        <input type="number" id="maxPagesOcr" min="1" max="50" value="5" />
+        <input type="number" id="maxPagesOcr" min="1" max="60" value="10" />
       </div>
 
       <div class="row" style="margin-top: 10px;">
@@ -261,8 +282,8 @@
       </div>
 
       <div style="margin-top: 12px;">
-        <label class="muted" for="rawText">Texto extraído, via OCR ou colado (ex.: 1. Enunciado... a) ... b) ... c) ... d) ... Gabarito: A):</label>
-        <textarea id="rawText" placeholder="Escolha o PDF e toque em Extrair do PDF ou Forçar OCR..."></textarea>
+        <label class="muted" for="rawText">Texto extraído ou via OCR (cabeçalhos de página são filtrados automaticamente):</label>
+        <textarea id="rawText" placeholder="Escolha o PDF e toque em Forçar OCR ou Extrair do PDF..."></textarea>
       </div>
 
       <div class="row" style="margin-top: 10px;">
@@ -297,7 +318,7 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = "preconcursando_state_v2";
+      const STORAGE_KEY = "preconcursando_state_v3";
 
       const pdfInput = document.getElementById("pdfInput");
       const maxPagesOcr = document.getElementById("maxPagesOcr");
@@ -429,7 +450,7 @@
         }
 
         const pdf = await carregarDocumentoPdf(file);
-        const totalPags = Math.min(pdf.numPages, Math.max(1, limitePaginas || 5));
+        const totalPags = Math.min(pdf.numPages, Math.max(1, limitePaginas || 10));
 
         setStatus(`A iniciar motor OCR (português) para até ${totalPags} página(s)...`, "");
         const worker = await window.Tesseract.createWorker("por");
@@ -455,7 +476,6 @@
               resultadoTotal += `\n--- Página ${pageNum} (OCR) ---\n${textoPag}\n`;
             }
 
-            // Liberta memória do canvas
             canvas.width = 0;
             canvas.height = 0;
           }
@@ -466,10 +486,24 @@
         return resultadoTotal.trim();
       }
 
+      function limparRuidoDePaginas(texto) {
+        let limpo = (texto || "").replace(/\r\n/g, "\n");
+        // Remove marcadores de página e cabeçalhos/rodapés comuns de provas
+        limpo = limpo.replace(/---\s*P[áa]gina\s+\d+(?:\s*\(OCR\))?\s*---/gi, "\n");
+        limpo = limpo.replace(/P[áa]gina\s+\d+\s+de\s+\d+/gi, " ");
+        limpo = limpo.replace(/Prefeitura\s+Municipal\s+de\s+Vinhedo[^\n]*/gi, " ");
+        limpo = limpo.replace(/INSTITUTO\s+AVAN[ÇC]A\s+S[ÃA]O\s+PAULO[^\n]*/gi, " ");
+        limpo = limpo.replace(/PROFESSOR\s+DE\s+EDUCA[ÇC][ÃA]O\s+B[ÁA]SICA[^\n]*/gi, " ");
+        limpo = limpo.replace(/ENSINO\s+FUNDAMENTAL[^\n]*/gi, " ");
+        limpo = limpo.replace(/CONCURSO\s+P[ÚU]BLICO[^\n]*/gi, " ");
+        return limpo.replace(/\n{3,}/g, "\n\n").trim();
+      }
+
       function aplicarTextoExtraido(textoExtraido, origemLabel) {
-        state.texto = textoExtraido;
-        rawText.value = textoExtraido;
-        state.questoes = parsearQuestoes(textoExtraido);
+        const textoLimpo = limparRuidoDePaginas(textoExtraido);
+        state.texto = textoLimpo;
+        rawText.value = textoLimpo;
+        state.questoes = parsearQuestoes(textoLimpo);
         state.indiceAtual = 0;
         state.respostas = {};
         state.finalizado = false;
@@ -484,10 +518,11 @@
       }
 
       function parsearQuestoes(texto) {
-        const limpo = (texto || "").replace(/\r\n/g, "\n").trim();
+        const limpo = limparRuidoDePaginas(texto);
         if (!limpo) return [];
 
-        const regexInicio = /(?:^|\n)\s*(?:quest[ãa]o\s*)?(\d{1,3})[\.)\-:]\s+/gi;
+        // Procura inícios de questão numerada (evitando números isolados minúsculos no meio de frases)
+        const regexInicio = /(?:^|\n)\s*(?:quest[ãa]o\s*)?(\d{1,3})[\.)\-:]\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ"“])/gim;
         const matches = [...limpo.matchAll(regexInicio)];
 
         if (matches.length === 0) {
@@ -495,13 +530,9 @@
             {
               numero: 1,
               enunciado: limpo,
-              alternativas: [
-                { letra: "A", texto: "Alternativa A" },
-                { letra: "B", texto: "Alternativa B" },
-                { letra: "C", texto: "Alternativa C" },
-                { letra: "D", texto: "Alternativa D" }
-              ],
-              gabarito: "A"
+              alternativas: [{ letra: "A", texto: "Marcar leitura / revisão deste trecho" }],
+              gabarito: "A",
+              semAlternativas: true
             }
           ];
         }
@@ -523,11 +554,16 @@
             corpo = corpo.slice(0, gabMatch.index).trim();
           }
 
+          // Reconhece (A), (B), (C), (D), (E) ou A), a), A.
           const altRegex = /(?:^|\s|\n)\(?([A-Ea-e])[\)\.]\s+/g;
-          const altMatches = [...corpo.matchAll(altRegex)];
+          const altMatches = [...corpo.matchAll(altRegex)].filter((m) => {
+            const letra = m[1].toUpperCase();
+            return ["A", "B", "C", "D", "E"].includes(letra);
+          });
 
           let enunciado = corpo;
           const alternativas = [];
+          let semAlternativas = false;
 
           if (altMatches.length >= 2) {
             enunciado = corpo.slice(0, altMatches[0].index).trim();
@@ -539,15 +575,13 @@
                 .slice(aStart, aEnd)
                 .replace(/^(?:\s|\n)*\(?([A-Ea-e])[\)\.]\s+/i, "")
                 .trim();
-              alternativas.push({ letra, texto: textoAlt });
+              if (!alternativas.some((item) => item.letra === letra)) {
+                alternativas.push({ letra, texto: textoAlt });
+              }
             }
           } else {
-            alternativas.push(
-              { letra: "A", texto: "Opção A" },
-              { letra: "B", texto: "Opção B" },
-              { letra: "C", texto: "Opção C" },
-              { letra: "D", texto: "Opção D" }
-            );
+            semAlternativas = true;
+            alternativas.push({ letra: "A", texto: "Marcar leitura / revisão desta questão" });
           }
 
           if (!gabarito && alternativas.length > 0) {
@@ -558,7 +592,8 @@
             numero,
             enunciado: enunciado || `Questão ${numero}`,
             alternativas,
-            gabarito
+            gabarito,
+            semAlternativas
           });
         }
 
@@ -583,9 +618,28 @@
         simuladoTitle.textContent = `Simulado — Questão ${q.numero}`;
         simuladoProgress.textContent = `Questão ${state.indiceAtual + 1} de ${state.questoes.length}`;
 
+        const opcoesGabarito = q.alternativas.map((a) => a.letra);
+        const selectGabHtml = `
+          <label class="muted">
+            Gabarito:
+            <select id="gabSelect">
+              ${opcoesGabarito
+                .map(
+                  (letOption) =>
+                    `<option value="${letOption}" ${q.gabarito === letOption ? "selected" : ""}>${letOption}</option>`
+                )
+                .join("")}
+            </select>
+          </label>
+        `;
+
         let html = `
           <div class="question-box">
-            <div style="font-weight: 600; margin-bottom: 8px;">${escapeHtml(q.enunciado)}</div>
+            <div class="question-meta">
+              <span class="muted">${q.semAlternativas ? "Alternativas não detetadas no OCR" : `${q.alternativas.length} alternativas`}</span>
+              ${selectGabHtml}
+            </div>
+            <div style="font-weight: 600; margin-bottom: 10px;">${escapeHtml(q.enunciado)}</div>
         `;
 
         q.alternativas.forEach((alt) => {
@@ -606,6 +660,15 @@
 
         html += `</div>`;
         questaoContainer.innerHTML = html;
+
+        const gabSelect = document.getElementById("gabSelect");
+        if (gabSelect) {
+          gabSelect.addEventListener("change", (e) => {
+            q.gabarito = e.target.value;
+            salvarEstado();
+            renderQuestao();
+          });
+        }
 
         questaoContainer.querySelectorAll(".option-btn").forEach((btn) => {
           btn.addEventListener("click", () => {
@@ -663,7 +726,7 @@
             setStatus("Selecione um arquivo PDF primeiro para forçar OCR.", "warn");
             return;
           }
-          const limite = parseInt(maxPagesOcr.value, 10) || 5;
+          const limite = parseInt(maxPagesOcr.value, 10) || 10;
           setBotoesBloqueados(true);
 
           const textoOcr = await extrairTextoComOcr(file, limite);
@@ -752,17 +815,19 @@
       btnExemplo.addEventListener("click", () => {
         const exemplo = [
           "1. Sobre a concordância verbal no português, assinale a alternativa correta:",
-          "a) Haviam muitas pessoas na sala de espera.",
-          "b) Fazem dois anos que estudei esse edital.",
-          "c) Devem existir outras opções para a prova.",
-          "d) Houveram dúvidas sobre o gabarito preliminar.",
+          "(A) Haviam muitas pessoas na sala de espera.",
+          "(B) Fazem dois anos que estudei esse edital.",
+          "(C) Devem existir outras opções para a prova.",
+          "(D) Houveram dúvidas sobre o gabarito preliminar.",
+          "(E) Nenhuma das alternativas anteriores.",
           "Gabarito: C",
           "",
           "2. Qual é o resultado da expressão 15 + (3 x 4) - 5?",
-          "a) 22",
-          "b) 27",
-          "c) 17",
-          "d) 32",
+          "(A) 22",
+          "(B) 27",
+          "(C) 17",
+          "(D) 32",
+          "(E) 12",
           "Gabarito: A"
         ].join("\n");
 
